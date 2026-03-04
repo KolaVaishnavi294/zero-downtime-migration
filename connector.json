@@ -1,0 +1,15 @@
+{
+  "name": "legacy-orders-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "legacy_db",
+    "database.port": "5432",
+    "database.user": "postgres",
+    "database.password": "postgres",
+    "database.dbname": "postgres",
+    "topic.prefix": "legacyserver",
+    "plugin.name": "pgoutput",
+    "table.include.list": "public.orders",
+    "snapshot.mode": "initial"
+  }
+}

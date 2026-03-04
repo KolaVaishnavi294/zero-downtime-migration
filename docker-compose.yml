@@ -1,0 +1,120 @@
+version: "3.9"
+
+services:
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/9092"]
+      interval: 10s
+      retries: 5
+
+  legacy_db:
+    image: postgres:14
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    command: postgres -c wal_level=logical
+    volumes:
+      - ./db-init/legacy_init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5
+
+  micro_db:
+    image: postgres:14
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./db-init/micro_init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 5
+
+  debezium:
+    image: debezium/connect:2.5
+    depends_on:
+      kafka:
+        condition: service_healthy
+      legacy_db:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_status
+    volumes:
+      - ./connector.json:/connector.json
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/connectors"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ✅ Automatic connector registration
+  connector_init:
+    image: curlimages/curl:8.5.0
+    depends_on:
+      - debezium
+    volumes:
+      - ./connector.json:/connector.json
+    entrypoint: >
+      sh -c "
+      echo 'Waiting for Kafka Connect API...';
+      until curl -s http://debezium:8083/connectors; do sleep 5; done;
+      echo 'Registering connector...';
+      curl -s -X POST http://debezium:8083/connectors -H 'Content-Type: application/json' --data @/connector.json || echo 'Already exists';
+      echo 'Done.';
+      "
+
+  legacy_service:
+    build: ./legacy_service
+    ports:
+      - "8081:8080"
+    depends_on:
+      legacy_db:
+        condition: service_healthy
+
+  micro_service:
+    build: ./micro_service
+    ports:
+      - "8082:8080"
+    depends_on:
+      micro_db:
+        condition: service_healthy
+
+  cdc_consumer:
+    build: ./cdc_consumer
+    ports:
+      - "8083:8080"
+    volumes:
+      - ./output:/app/output
+    depends_on:
+      connector_init:
+        condition: service_completed_successfully
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "8090:8080"
+    volumes:
+      - ./output:/app/output
+    depends_on:
+      legacy_service:
+        condition: service_started
+      micro_service:
+        condition: service_started

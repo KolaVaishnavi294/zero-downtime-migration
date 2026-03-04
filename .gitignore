@@ -1,0 +1,61 @@
+# ==============================
+# Python cache
+# ==============================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.pyc.*
+
+# ==============================
+# Virtual environments
+# ==============================
+venv/
+env/
+.venv/
+
+# ==============================
+# Environment files (DO NOT PUSH SECRETS)
+# ==============================
+.env
+.env.*
+
+# Keep example file
+!.env.example
+
+# ==============================
+# Output folder (Generated at runtime)
+# ==============================
+output/
+*.jsonl
+metrics_snapshot.json
+rollback_log.jsonl
+cdc_events.jsonl
+
+# ==============================
+# Logs
+# ==============================
+*.log
+*.out
+
+# ==============================
+# IDE / Editor
+# ==============================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ==============================
+# OS Files
+# ==============================
+.DS_Store
+Thumbs.db
+
+# ==============================
+# Docker temporary files
+# ==============================
+*.pid
+*.sock
